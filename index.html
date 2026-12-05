@@ -167,6 +167,7 @@
       font-weight: 800;
     }
     .primary:hover { background: #ccec77; }
+    .primary:disabled { cursor: wait; opacity: .72; }
     .secondary { background: #fff; border-color: #bdccbf; }
     .secondary:hover { background: #edf4e7; }
     .notice { margin: 0; line-height: 1.45; color: #85422b; font-size: .89rem; }
@@ -177,6 +178,46 @@
       border-radius: 27px;
       background: #fff;
       box-shadow: 0 12px 32px #162d2310;
+    }
+    .login-card { width: min(100%, 450px); margin: clamp(12px, 7vh, 66px) auto 0; }
+    .login-card h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2rem); letter-spacing: -.045em; }
+    .login-help { margin: 10px 0 22px; color: var(--quiet); line-height: 1.55; word-break: keep-all; }
+    .login-form { display: grid; gap: 15px; }
+    .login-form label { display: grid; gap: 7px; font-weight: 730; }
+    .login-form input {
+      min-width: 0;
+      width: 100%;
+      min-height: 49px;
+      padding: 10px 12px;
+      border: 1px solid #aebdb3;
+      border-radius: 11px;
+      background: #fcfdfa;
+      color: var(--ink);
+      font-weight: 450;
+    }
+    .login-form .primary { margin-top: 4px; }
+    .login-card .notice { margin-top: 12px; word-break: keep-all; }
+    .ready-card {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 16px;
+      min-height: clamp(260px, 47vh, 390px);
+      border-radius: 27px;
+      padding: 24px;
+      background: var(--forest);
+      color: #f5f8ed;
+      text-align: center;
+    }
+    .ready-mode { margin: 0; font-weight: 740; }
+    .countdown {
+      margin: 0;
+      color: var(--leaf);
+      font-size: clamp(3.5rem, 14vw, 8rem);
+      font-weight: 850;
+      letter-spacing: -.045em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
     }
     .quiz-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
     .quiz-meta p { margin: 0; }
@@ -305,7 +346,22 @@
       <div class="account" id="account" hidden><span id="studentName"></span><button id="signOut" type="button">로그아웃</button></div>
     </header>
     <main>
-      <section data-screen="home">
+      <section class="card login-card" data-screen="login" aria-labelledby="loginTitle">
+        <h1 id="loginTitle">학생 로그인</h1>
+        <p class="login-help">선생님이 알려 준 수업용 아이디와 비밀번호를 입력하세요.</p>
+        <form class="login-form" id="loginForm" method="post">
+          <label for="loginId">아이디
+            <input id="loginId" type="text" maxlength="40" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          </label>
+          <label for="loginPassword">비밀번호
+            <input id="loginPassword" type="password" maxlength="100" autocomplete="current-password" required>
+          </label>
+          <button class="primary" id="signIn" type="submit">로그인</button>
+        </form>
+        <p class="notice" id="loginStatus" role="status"></p>
+      </section>
+
+      <section data-screen="home" hidden>
         <div class="hero">
           <div>
             <h1>문장을 읽고<br><span>O 또는 X</span></h1>
@@ -316,11 +372,7 @@
             <div><strong>X</strong><span>틀리다</span></div>
           </div>
         </div>
-        <div class="entry" id="loginEntry">
-          <button class="primary" id="signIn" type="button">학생 로그인 <span aria-hidden="true">→</span></button>
-          <p class="notice" id="homeNote" role="status"></p>
-        </div>
-        <form class="entry" id="entry" hidden>
+        <form class="entry" id="entry">
           <fieldset>
             <legend>출제 범위</legend>
             <div class="modes">
@@ -355,6 +407,11 @@
           <button class="primary" type="button" id="retry">다시 시도</button>
           <button class="secondary" type="button" id="messageHome">처음 화면</button>
         </div>
+      </section>
+
+      <section class="ready-card" data-screen="ready" aria-label="도전 시작까지 남은 시간" hidden>
+        <p class="ready-mode" id="readyMode"></p>
+        <p class="countdown" id="countdown" role="status" aria-atomic="true"></p>
       </section>
 
       <section class="card" data-screen="quiz" aria-label="OX 퀴즈 문항" hidden>
@@ -420,19 +477,19 @@
     const buttons = document.querySelectorAll('[data-answer]');
     const scope = 'mokun3:' + location.pathname.replace(/\/index\.html$/, '/');
     const loginKey = scope + ':login';
-    const entryKey = scope + ':entry';
     const roundKey = scope + ':round';
     const pendingPrefix = scope + ':pending:';
     const questionTime = SECONDS_PER_QUESTION * 1000;
+    const countdownSteps = ['3', '2', '1', 'START'];
     const clock = ui('clock');
     const clockText = ui('time');
     const clockFill = ui('clockFill');
-    let screen = 'home';
+    let screen = 'login';
     let session = read('local', loginKey);
-    let entryToken = read('session', entryKey);
     let round = read('session', roundKey);
     const queue = storedRecords();
     let profile;
+    let countdownTimer;
     let clockFrame;
     let endsAt;
     let readyAt;
@@ -504,30 +561,28 @@
       const signedIn = Boolean(profile && session);
       ui('classLabel').hidden = signedIn;
       ui('account').hidden = !signedIn;
-      ui('loginEntry').hidden = signedIn;
-      ui('entry').hidden = !signedIn;
       ui('studentName').textContent = signedIn ? profile.id : '';
       ui('studentName').title = signedIn ? profile.id : '';
     }
 
     function home(clearRound = false, note = '') {
+      clearTimeout(countdownTimer);
       cancelAnimationFrame(clockFrame);
       if (clearRound) {
         round = null;
         keepRound();
       }
       updateAccount();
-      ui('homeNote').textContent = note;
-      show('home');
+      const signedIn = Boolean(profile && session);
+      ui('loginStatus').textContent = note;
+      show(signedIn ? 'home' : 'login');
       showSaveStatus();
-      if (clearRound) (profile && session ? ui('entry').querySelector('button') : ui('signIn')).focus();
+      if (clearRound) (signedIn ? ui('entry').querySelector('button') : ui('loginId')).focus({ preventScroll: true });
     }
 
     function forgetSession() {
       session = null;
-      entryToken = null;
       write('local', loginKey, null);
-      write('session', entryKey, null);
     }
 
     function signOut() {
@@ -546,7 +601,7 @@
       if (retry) ui('retry').focus();
     }
 
-    async function request(action, token, extra) {
+    async function request(action, payload) {
       const url = apiUrl();
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 12000);
@@ -557,16 +612,22 @@
           credentials: 'omit',
           keepalive: action === 'record',
           signal: controller.signal,
-          body: JSON.stringify({ action, token, ...extra }),
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          body: JSON.stringify({ action, ...payload }),
         });
         if (!response.ok) throw new Error('HTTP ' + response.status);
-        data = await response.json();
+        if (response.headers.get('content-type')?.includes('application/json')) data = await response.json();
       } catch {
-        const error = new Error('인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
+        const error = new Error('퀴즈 서버에 연결하지 못했어요. 다시 시도하고, 계속되면 선생님께 알려 주세요.');
         error.retryable = true;
         throw error;
       } finally {
         clearTimeout(timer);
+      }
+      if (data?.apiVersion !== 3) {
+        const error = new Error('퀴즈 서버의 배포 버전을 확인해야 해요. 선생님께 알려 주세요.');
+        error.retryable = true;
+        throw error;
       }
       if (!data.ok) {
         const error = new Error(data.message || '요청을 처리할 수 없어요.');
@@ -578,35 +639,14 @@
     }
 
     async function loadProfile() {
-      const token = entryToken || session;
+      const token = session;
       if (!token) return;
       message('퀴즈 준비 중', '문제를 불러오고 있어요.');
       try {
-        const data = await request('open', token);
-        if (token !== (entryToken || session)) return;
-        session = data.session;
-        entryToken = null;
-        write('local', loginKey, session);
-        write('session', entryKey, null);
-        profile = {
-          id: data.id,
-          bank: data.bank,
-          modes: data.modes,
-          items: new Map(data.bank.animal.concat(data.bank.space).map(item => [item[0], item])),
-        };
-        updateAccount();
-        if (round && round.owner === profile.id && round.order.every(id => profile.items.has(id))) {
-          selectMode(round.mode);
-          if (round.outcome) showResult();
-          else showQuestion(round.deadline);
-        } else {
-          round = null;
-          keepRound();
-          home();
-        }
-        savePending();
+        const data = await request('open', { token });
+        if (token === session) openProfile(data);
       } catch (error) {
-        if (token !== (entryToken || session)) return;
+        if (token !== session) return;
         if (error.code === 'LOGIN') {
           forgetSession();
           home(false, error.message);
@@ -614,6 +654,27 @@
           message('퀴즈를 불러오지 못했어요', error.message, loadProfile);
         }
       }
+    }
+
+    function openProfile(data) {
+      session = data.session;
+      write('local', loginKey, session);
+      profile = {
+        id: data.id,
+        bank: data.bank,
+        modes: data.modes,
+        items: new Map(data.bank.animal.concat(data.bank.space).map(item => [item[0], item])),
+      };
+      updateAccount();
+      if (round && round.owner === profile.id && round.order.every(id => profile.items.has(id))) {
+        selectMode(round.mode);
+        if (round.outcome) showResult();
+        else if (round.deadline) showQuestion(round.deadline);
+        else showCountdown();
+      } else {
+        home(true);
+      }
+      savePending();
     }
 
     function shuffle(items) {
@@ -650,9 +711,29 @@
       selectMode(mode);
       round = {
         key: crypto.randomUUID(), owner: profile.id, mode, order: makeOrder(mode),
-        startedAt: Date.now(), answers: [], deadline: 0, outcome: null, ranking: null,
+        startedAt: 0, answers: [], deadline: 0, outcome: null, ranking: null,
       };
-      showQuestion();
+      keepRound();
+      showCountdown();
+    }
+
+    function showCountdown() {
+      clearTimeout(countdownTimer);
+      ui('readyMode').textContent = profile.modes[round.mode];
+      show('ready');
+      const countdown = ui('countdown');
+      function displayStep(index) {
+        if (index === countdownSteps.length) {
+          round.startedAt = Date.now();
+          showQuestion();
+          return;
+        }
+        countdown.textContent = countdownSteps[index];
+        if (document.hidden) return;
+        const delay = index === countdownSteps.length - 1 ? 600 : 1000;
+        countdownTimer = setTimeout(() => displayStep(index + 1), delay);
+      }
+      displayStep(0);
     }
 
     function showQuestion(savedDeadline) {
@@ -737,7 +818,7 @@
         while (session === token && (entry = queue.find(item => item.owner === owner && !item.error))) {
           showSaveStatus();
           try {
-            const result = await request('record', token, { run: entry.run });
+            const result = await request('record', { token, run: entry.run });
             removeRecord(entry);
             if (round && round.key === entry.run.key) {
               round.ranking = result;
@@ -851,13 +932,25 @@
       return li;
     }
 
-    ui('signIn').addEventListener('click', () => {
+    ui('loginForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const submit = ui('signIn');
+      if (submit.disabled) return;
+      const password = ui('loginPassword');
+      submit.disabled = true;
+      form.setAttribute('aria-busy', 'true');
+      ui('loginStatus').textContent = '로그인하고 있어요…';
       try {
-        const url = apiUrl();
-        url.searchParams.set('flow', 'continuous');
-        location.assign(url.href);
+        const data = await request('login', { id: ui('loginId').value, password: password.value });
+        form.reset();
+        openProfile(data);
       } catch (error) {
-        ui('homeNote').textContent = error.message;
+        ui('loginStatus').textContent = error.message;
+        password.select();
+      } finally {
+        form.removeAttribute('aria-busy');
+        submit.disabled = false;
       }
     });
     ui('entry').addEventListener('submit', event => {
@@ -874,6 +967,11 @@
       }
     });
     document.addEventListener('visibilitychange', () => {
+      if (screen === 'ready') {
+        if (document.hidden) clearTimeout(countdownTimer);
+        else showCountdown();
+        return;
+      }
       if (!document.hidden && screen === 'quiz' && (performance.now() >= endsAt || Date.now() >= round.deadline)) answer(null);
     });
     window.addEventListener('online', savePending);
@@ -894,14 +992,8 @@
 
     ui('secondsInfo').textContent = '문항당 ' + SECONDS_PER_QUESTION + '초';
     const fragment = new URLSearchParams(location.hash.slice(1));
-    const incoming = fragment.get('login');
-    if (incoming) {
-      entryToken = incoming;
-      write('session', entryKey, entryToken);
-    }
-    if (incoming || fragment.has('quiz')) history.replaceState(null, '', location.pathname + location.search);
-    if (entryToken || session) loadProfile();
-    else home(false, fragment.has('quiz') ? 'Apps Script의 Code.gs와 Login.html도 새 버전으로 배포해 주세요.' : '');
+    if (fragment.has('login') || fragment.has('quiz')) history.replaceState(null, '', location.pathname + location.search);
+    if (session) loadProfile();
   </script>
 </body>
 </html>
