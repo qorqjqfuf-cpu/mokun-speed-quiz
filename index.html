@@ -295,6 +295,10 @@
     .score small { margin-left: 4px; font-size: .38em; letter-spacing: 0; }
     .review, .ranking { margin-top: 17px; }
     .review h2, .ranking h2 { margin: 0; letter-spacing: -.038em; font-size: 1.35rem; }
+    .ranking-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .ranking-heading h2 { word-break: keep-all; }
+    .ranking-heading button { min-height: 40px; padding: 6px 12px; font-size: .88rem; }
+    .ranking-heading button:disabled { cursor: wait; opacity: .65; }
     .rank-info { margin: 8px 0 17px; color: #466153; font-weight: 690; line-height: 1.45; }
     .save-status { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .save-status .secondary { min-height: 38px; padding: 6px 12px; }
@@ -398,6 +402,17 @@
             </div>
           </div>
         </form>
+        <section class="card ranking" id="homeRanking" aria-labelledby="homeRankingTitle">
+          <div class="ranking-heading">
+            <h2 id="homeRankingTitle">랭킹</h2>
+            <button class="secondary" id="rankRefresh" type="button" aria-label="랭킹 새로고침">새로고침</button>
+          </div>
+          <p class="rank-info" role="status"></p>
+          <table class="rank-table" aria-labelledby="homeRankingTitle" hidden>
+            <thead><tr><th scope="col">순위</th><th scope="col">아이디</th><th scope="col">최고 연속 정답</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
       </section>
 
       <section class="card message-card" data-screen="message" aria-live="polite" hidden>
@@ -444,7 +459,7 @@
           </div>
           <p class="score"><span id="score"></span><small>개</small></p>
         </div>
-        <section class="card ranking" aria-labelledby="rankingTitle">
+        <section class="card ranking" id="resultRanking" aria-labelledby="rankingTitle">
           <h2 id="rankingTitle">같은 범위 랭킹</h2>
           <p class="rank-info" id="myRank"></p>
           <div class="save-status">
@@ -484,6 +499,9 @@
     const clock = ui('clock');
     const clockText = ui('time');
     const clockFill = ui('clockFill');
+    const modeChoice = ui('entry').elements.namedItem('unit');
+    const homeRanking = ui('homeRanking');
+    const rankRefresh = ui('rankRefresh');
     let screen = 'login';
     let session = read('local', loginKey);
     let round = read('session', roundKey);
@@ -495,6 +513,7 @@
     let readyAt;
     let lastSeconds;
     let retryAction;
+    let rankingRequest = 0;
     let saveError = '';
     let saving = false;
 
@@ -577,6 +596,7 @@
       ui('loginStatus').textContent = note;
       show(signedIn ? 'home' : 'login');
       showSaveStatus();
+      if (signedIn) loadHomeRanking();
       if (clearRound) (signedIn ? ui('entry').querySelector('button') : ui('loginId')).focus({ preventScroll: true });
     }
 
@@ -667,7 +687,7 @@
       };
       updateAccount();
       if (round && round.owner === profile.id && round.order.every(id => profile.items.has(id))) {
-        selectMode(round.mode);
+        modeChoice.value = round.mode;
         if (round.outcome) showResult();
         else if (round.deadline) showQuestion(round.deadline);
         else showCountdown();
@@ -698,17 +718,12 @@
       return order;
     }
 
-    function selectMode(mode) {
-      const control = ui('entry').elements.namedItem('unit');
-      control.value = mode;
-    }
-
     function startRound(mode) {
       if (!profile || !session) {
         home(false, '수업용 계정으로 로그인해 주세요.');
         return;
       }
-      selectMode(mode);
+      modeChoice.value = mode;
       round = {
         key: crypto.randomUUID(), owner: profile.id, mode, order: makeOrder(mode),
         startedAt: 0, answers: [], deadline: 0, outcome: null, ranking: null,
@@ -825,11 +840,13 @@
               keepRound();
               if (screen === 'result') showRanking(result);
             }
+            if (screen === 'home' && session === token && modeChoice.value === entry.run.mode) loadHomeRanking();
           } catch (error) {
             saveError = error.message;
             if (error.code === 'LOGIN' && session === token) {
               forgetSession();
-              updateAccount();
+              if (screen === 'home') home(false, error.message);
+              else updateAccount();
             }
             if (error.retryable || error.code === 'LOGIN') break;
             entry.error = error.message;
@@ -894,26 +911,58 @@
     }
 
     function showRanking(data) {
-      ui('rankTable').hidden = !data;
-      ui('myRank').textContent = data && data.rank
-        ? '내 최고 연속 정답 ' + data.rank.score + '개 · ' + data.rankedStudents + '명 중 ' + data.rank.place + '위'
-        : '';
-      const ranked = document.createDocumentFragment();
-      if (data) {
-        setScore(data.correct);
-        for (const entry of data.top) {
-          const row = document.createElement('tr');
-          row.dataset.self = String(data.rank && entry.name === data.rank.name);
-          for (const value of [entry.place + '위', entry.name, entry.score + '개']) {
-            const cell = document.createElement('td');
-            cell.textContent = value;
-            row.append(cell);
-          }
-          ranked.append(row);
-        }
-      }
-      ui('rankingRows').replaceChildren(ranked);
+      if (data) setScore(data.correct);
+      renderRanking(ui('resultRanking'), data);
       showSaveStatus();
+    }
+
+    async function loadHomeRanking() {
+      if (screen !== 'home' || !profile || !session) return;
+      const mode = modeChoice.value;
+      const token = session;
+      const requestNumber = ++rankingRequest;
+      const isCurrent = () => screen === 'home' && requestNumber === rankingRequest;
+      ui('homeRankingTitle').textContent = profile.modes[mode] + ' 랭킹';
+      rankRefresh.disabled = true;
+      renderRanking(homeRanking, null, '랭킹을 불러오고 있어요…');
+      try {
+        const data = await request('rank', { token, mode });
+        if (isCurrent()) {
+          const note = data.top.length ? '아직 내 도전 기록이 없어요.' : '아직 이 범위의 도전 기록이 없어요.';
+          renderRanking(homeRanking, data, note);
+        }
+      } catch (error) {
+        if (!isCurrent()) return;
+        if (error.code === 'LOGIN') {
+          forgetSession();
+          home(true, error.message);
+        } else {
+          renderRanking(homeRanking, null, '랭킹을 불러오지 못했어요. 새로고침을 눌러 주세요.');
+        }
+      } finally {
+        if (isCurrent()) rankRefresh.disabled = false;
+      }
+    }
+
+    function renderRanking(panel, data, note = '') {
+      const top = data?.top || [];
+      const mine = data?.rank;
+      panel.querySelector('.rank-info').textContent = mine
+        ? '내 최고 연속 정답 ' + mine.score + '개 · ' + data.rankedStudents + '명 중 ' + mine.place + '위'
+        : note;
+      panel.querySelector('table').hidden = top.length === 0;
+      const ranked = document.createDocumentFragment();
+      for (const entry of top) {
+        const row = document.createElement('tr');
+        row.dataset.self = String(mine?.name === entry.name);
+        for (const value of [entry.place + '위', entry.name, entry.score + '개']) {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        }
+        ranked.append(row);
+      }
+      panel.querySelector('tbody').replaceChildren(ranked);
     }
 
     function reviewLine(item) {
@@ -955,9 +1004,10 @@
     });
     ui('entry').addEventListener('submit', event => {
       event.preventDefault();
-      const mode = new FormData(event.currentTarget).get('unit');
-      startRound(mode);
+      startRound(modeChoice.value);
     });
+    ui('entry').addEventListener('change', loadHomeRanking);
+    rankRefresh.addEventListener('click', loadHomeRanking);
     for (const button of buttons) button.addEventListener('click', () => answer(button.dataset.answer));
     document.addEventListener('keydown', event => {
       const key = event.code === 'KeyO' ? 'O' : event.code === 'KeyX' ? 'X' : event.key.toUpperCase();
