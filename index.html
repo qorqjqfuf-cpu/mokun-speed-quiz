@@ -294,12 +294,19 @@
     .score { min-width: 2ch; margin: 0; color: var(--leaf); font-size: clamp(2.6rem, 8vw, 5.2rem); font-weight: 850; letter-spacing: -.08em; white-space: nowrap; }
     .score small { margin-left: 4px; font-size: .38em; letter-spacing: 0; }
     .review, .ranking { margin-top: 17px; }
-    .review h2, .ranking h2 { margin: 0; letter-spacing: -.038em; font-size: 1.35rem; }
+    .review h2, .ranking h2, .ranking-heading h2 { margin: 0; letter-spacing: -.038em; font-size: 1.35rem; }
+    .ranking-overview { margin-top: 22px; }
     .ranking-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
     .ranking-heading h2 { word-break: keep-all; }
     .ranking-heading button { min-height: 40px; padding: 6px 12px; font-size: .88rem; }
     .ranking-heading button:disabled { cursor: wait; opacity: .65; }
+    .rankings-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: start; gap: 14px; margin-top: 12px; }
+    .rankings-grid .ranking { min-width: 0; margin: 0; padding: clamp(15px, 3vw, 26px); }
+    .rankings-grid h3 { margin: 0; font-size: 1.18rem; letter-spacing: -.035em; word-break: keep-all; }
+    .rank-status, .rank-detail, .rank-rule { margin: 6px 0 12px; color: var(--quiet); font-size: .88rem; line-height: 1.45; word-break: keep-all; }
+    .rank-status:empty, .rank-detail:empty, .rank-info:empty { display: none; }
     .rank-info { margin: 8px 0 17px; color: #466153; font-weight: 690; line-height: 1.45; }
+    .rank-info:has(+ .rank-detail:not(:empty)) { margin-bottom: 5px; }
     .save-status { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .save-status .secondary { min-height: 38px; padding: 6px 12px; }
     .rank-table { width: 100%; border-collapse: collapse; font-size: .94rem; font-variant-numeric: tabular-nums; }
@@ -307,6 +314,11 @@
     .rank-table th { color: var(--quiet); font-size: .82rem; font-weight: 700; }
     .rank-table td:first-child { width: 20%; }
     .rank-table th:last-child, .rank-table td:last-child { text-align: right; white-space: nowrap; }
+    .rank-table[data-combined="true"] th, .rank-table[data-combined="true"] td { padding-inline: 5px; }
+    .rank-table[data-combined="true"] td:first-child { width: auto; white-space: nowrap; }
+    .rank-table[data-combined="true"] th:nth-child(n+3), .rank-table[data-combined="true"] td:nth-child(n+3) { text-align: right; white-space: nowrap; }
+    .rank-table[data-combined="true"] td:last-child { font-weight: 800; }
+    .rank-table [data-unplayed="true"] { color: var(--quiet); font-size: .8rem; font-weight: 500; }
     .rank-table [data-self="true"] { background: #edf5e3; font-weight: 770; }
     .review > summary { cursor: pointer; font-size: 1.08rem; font-weight: 790; }
     .review ol { margin: 16px 0 0; padding-left: 21px; }
@@ -322,6 +334,9 @@
     .result-actions .primary { min-height: 40px; }
     .result-actions .secondary { min-height: 40px; color: #fff; border-color: #839b8e; background: #ffffff08; }
     .result-actions .secondary:hover { background: #ffffff22; }
+    @media (max-width: 700px) {
+      .rankings-grid { grid-template-columns: minmax(0, 1fr); }
+    }
     @media (max-width: 620px) {
       .wrap { width: min(100% - 28px, 900px); }
       .topbar { padding: 15px 0 13px; }
@@ -402,16 +417,32 @@
             </div>
           </div>
         </form>
-        <section class="card ranking" id="homeRanking" aria-labelledby="homeRankingTitle">
+        <section class="ranking-overview" id="homeRanking" aria-labelledby="homeRankingTitle">
           <div class="ranking-heading">
             <h2 id="homeRankingTitle">랭킹</h2>
             <button class="secondary" id="rankRefresh" type="button" aria-label="랭킹 새로고침">새로고침</button>
           </div>
-          <p class="rank-info" role="status"></p>
-          <table class="rank-table" aria-labelledby="homeRankingTitle" hidden>
-            <thead><tr><th scope="col">순위</th><th scope="col">아이디</th><th scope="col">최고 연속 정답</th></tr></thead>
-            <tbody></tbody>
-          </table>
+          <p class="rank-status" id="homeRankStatus" role="status"></p>
+          <div class="rankings-grid">
+            <section class="card ranking" id="homeMixedRanking" aria-labelledby="homeMixedTitle">
+              <h3 id="homeMixedTitle">두 단원 혼합 랭킹</h3>
+              <p class="rank-info"></p>
+              <table class="rank-table" aria-labelledby="homeMixedTitle" hidden>
+                <thead><tr><th scope="col">순위</th><th scope="col">아이디</th><th scope="col">최고 연속 정답</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </section>
+            <section class="card ranking" id="homeCombinedRanking" aria-labelledby="homeCombinedTitle">
+              <h3 id="homeCombinedTitle">6·8단원 합산 랭킹</h3>
+              <p class="rank-rule">각 단원의 최고 점수를 더해요.</p>
+              <p class="rank-info"></p>
+              <p class="rank-detail"></p>
+              <table class="rank-table" data-combined="true" aria-labelledby="homeCombinedTitle" hidden>
+                <thead><tr><th scope="col">순위</th><th scope="col">아이디</th><th scope="col">6단원</th><th scope="col">8단원</th><th scope="col">합계</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </section>
+          </div>
         </section>
       </section>
 
@@ -460,14 +491,15 @@
           <p class="score"><span id="score"></span><small>개</small></p>
         </div>
         <section class="card ranking" id="resultRanking" aria-labelledby="rankingTitle">
-          <h2 id="rankingTitle">같은 범위 랭킹</h2>
+          <h2 id="rankingTitle">두 단원 혼합 랭킹</h2>
           <p class="rank-info" id="myRank"></p>
+          <p class="rank-detail"></p>
           <div class="save-status">
             <p class="notice" id="recordStatus" role="status"></p>
             <button class="secondary" type="button" id="recordRetry" hidden>기록 다시 저장</button>
           </div>
-          <table class="rank-table" id="rankTable" hidden>
-            <thead><tr><th scope="col">순위</th><th scope="col">아이디</th><th scope="col">최고 연속 정답</th></tr></thead>
+          <table class="rank-table" id="rankTable" aria-labelledby="rankingTitle" hidden>
+            <thead><tr><th scope="col">순위</th><th scope="col">아이디</th><th scope="col" data-unit-rank hidden>6단원</th><th scope="col" data-unit-rank hidden>8단원</th><th scope="col" id="resultRankColumn">최고 연속 정답</th></tr></thead>
             <tbody id="rankingRows"></tbody>
           </table>
         </section>
@@ -500,8 +532,8 @@
     const clockText = ui('time');
     const clockFill = ui('clockFill');
     const modeChoice = ui('entry').elements.namedItem('unit');
-    const homeRanking = ui('homeRanking');
     const rankRefresh = ui('rankRefresh');
+    const resultRanking = ui('resultRanking');
     let screen = 'login';
     let session = read('local', loginKey);
     let round = read('session', roundKey);
@@ -770,14 +802,14 @@
     }
 
     function tick(now) {
-      const remaining = Math.max(0, endsAt - now);
+      const remaining = Math.max(0, Math.min(questionTime, endsAt - now));
       const seconds = Math.ceil(remaining / 1000);
       if (seconds !== lastSeconds) {
         clockText.textContent = seconds + '초';
         clock.dataset.low = String(seconds <= 3);
         lastSeconds = seconds;
       }
-      clockFill.style.transform = 'scaleX(' + Math.min(1, remaining / questionTime) + ')';
+      clockFill.style.transform = 'scaleX(' + remaining / questionTime + ')';
       if (remaining > 0) clockFrame = requestAnimationFrame(tick);
       else answer(null);
     }
@@ -828,6 +860,7 @@
       const token = session;
       saving = true;
       saveError = '';
+      let savedRecord = false;
       try {
         let entry;
         while (session === token && (entry = queue.find(item => item.owner === owner && !item.error))) {
@@ -835,12 +868,12 @@
           try {
             const result = await request('record', { token, run: entry.run });
             removeRecord(entry);
+            savedRecord = true;
             if (round && round.key === entry.run.key) {
               round.ranking = result;
               keepRound();
               if (screen === 'result') showRanking(result);
             }
-            if (screen === 'home' && session === token && modeChoice.value === entry.run.mode) loadHomeRanking();
           } catch (error) {
             saveError = error.message;
             if (error.code === 'LOGIN' && session === token) {
@@ -857,6 +890,7 @@
         saving = false;
         if (!saveError) saveError = (queue.find(entry => entry.owner === owner && entry.error) || {}).error || '';
         showSaveStatus();
+        if (savedRecord && screen === 'home' && session === token) loadHomeRanking();
       }
     }
 
@@ -912,24 +946,48 @@
 
     function showRanking(data) {
       if (data) setScore(data.correct);
-      renderRanking(ui('resultRanking'), data);
+      const combined = round.mode !== 'mixed';
+      const board = combined ? data?.combined : data;
+      const needsCombined = combined && data && !board && session;
+      ui('rankingTitle').textContent = combined ? '6·8단원 합산 랭킹' : '두 단원 혼합 랭킹';
+      ui('resultRankColumn').textContent = combined ? '합계' : '최고 연속 정답';
+      for (const header of resultRanking.querySelectorAll('[data-unit-rank]')) header.hidden = !combined;
+      renderRanking(resultRanking, board, combined, needsCombined ? '합산 랭킹을 불러오고 있어요…' : '');
+      if (needsCombined) loadResultRanking(data);
       showSaveStatus();
+    }
+
+    async function loadResultRanking(saved) {
+      const key = round.key;
+      const token = session;
+      const isCurrent = () => screen === 'result' && round?.key === key && round.ranking === saved && session === token;
+      try {
+        const { combined } = await request('rank', { token });
+        if (!combined) throw new Error('합산 랭킹을 불러오지 못했어요.');
+        if (!isCurrent()) return;
+        round.ranking = { ...saved, combined };
+        keepRound();
+        renderRanking(resultRanking, combined, true);
+      } catch {
+        if (isCurrent()) renderRanking(resultRanking, null, true, '합산 랭킹은 단원 선택 화면에서 다시 확인할 수 있어요.');
+      }
     }
 
     async function loadHomeRanking() {
       if (screen !== 'home' || !profile || !session) return;
-      const mode = modeChoice.value;
       const token = session;
       const requestNumber = ++rankingRequest;
-      const isCurrent = () => screen === 'home' && requestNumber === rankingRequest;
-      ui('homeRankingTitle').textContent = profile.modes[mode] + ' 랭킹';
+      const isCurrent = () => screen === 'home' && requestNumber === rankingRequest && session === token;
+      const status = ui('homeRankStatus');
       rankRefresh.disabled = true;
-      renderRanking(homeRanking, null, '랭킹을 불러오고 있어요…');
+      status.textContent = '랭킹을 불러오고 있어요…';
+      renderHomeRankings();
       try {
-        const data = await request('rank', { token, mode });
+        const data = await request('rank', { token });
+        if (!data.mixed || !data.combined) throw new Error('랭킹을 불러오지 못했어요.');
         if (isCurrent()) {
-          const note = data.top.length ? '아직 내 도전 기록이 없어요.' : '아직 이 범위의 도전 기록이 없어요.';
-          renderRanking(homeRanking, data, note);
+          status.textContent = '';
+          renderHomeRankings(data);
         }
       } catch (error) {
         if (!isCurrent()) return;
@@ -937,27 +995,44 @@
           forgetSession();
           home(true, error.message);
         } else {
-          renderRanking(homeRanking, null, '랭킹을 불러오지 못했어요. 새로고침을 눌러 주세요.');
+          status.textContent = '랭킹을 불러오지 못했어요. 새로고침을 눌러 주세요.';
         }
       } finally {
         if (isCurrent()) rankRefresh.disabled = false;
       }
     }
 
-    function renderRanking(panel, data, note = '') {
+    function renderHomeRankings(data) {
+      renderRanking(ui('homeMixedRanking'), data?.mixed, false);
+      renderRanking(ui('homeCombinedRanking'), data?.combined, true);
+    }
+
+    function unitScore(value) {
+      return value === null ? '미응시' : value + '점';
+    }
+
+    function renderRanking(panel, data, combined, note = '') {
       const top = data?.top || [];
       const mine = data?.rank;
-      panel.querySelector('.rank-info').textContent = mine
-        ? '내 최고 연속 정답 ' + mine.score + '개 · ' + data.rankedStudents + '명 중 ' + mine.place + '위'
-        : note;
-      panel.querySelector('table').hidden = top.length === 0;
+      const summary = combined ? '내 합계 ' + mine?.score + '점' : '내 최고 연속 정답 ' + mine?.score + '개';
+      if (data) note = top.length ? '아직 내 도전 기록이 없어요.' : '아직 도전 기록이 없어요.';
+      panel.querySelector('.rank-info').textContent = mine ? summary + ' · ' + data.rankedStudents + '명 중 ' + mine.place + '위' : note;
+      const detail = panel.querySelector('.rank-detail');
+      if (detail) detail.textContent = combined && mine ? '6단원 ' + unitScore(mine.animal) + ' · 8단원 ' + unitScore(mine.space) : '';
+      const table = panel.querySelector('table');
+      table.dataset.combined = String(combined);
+      table.hidden = top.length === 0;
       const ranked = document.createDocumentFragment();
       for (const entry of top) {
         const row = document.createElement('tr');
         row.dataset.self = String(mine?.name === entry.name);
-        for (const value of [entry.place + '위', entry.name, entry.score + '개']) {
+        const values = [entry.place + '위', entry.name];
+        if (combined) values.push(entry.animal, entry.space);
+        values.push(entry.score + (combined ? '점' : '개'));
+        for (const value of values) {
           const cell = document.createElement('td');
-          cell.textContent = value;
+          cell.textContent = typeof value === 'string' ? value : unitScore(value);
+          if (value === null) cell.dataset.unplayed = 'true';
           row.append(cell);
         }
         ranked.append(row);
@@ -1006,7 +1081,6 @@
       event.preventDefault();
       startRound(modeChoice.value);
     });
-    ui('entry').addEventListener('change', loadHomeRanking);
     rankRefresh.addEventListener('click', loadHomeRanking);
     for (const button of buttons) button.addEventListener('click', () => answer(button.dataset.answer));
     document.addEventListener('keydown', event => {
